@@ -9,7 +9,11 @@ export interface ModelPolicy {
   subagents: SubagentConfig;
   compaction: { model: string };
   ouroboros: { model: string };
+  auto_mode: { model: string; server: 'inherit' | 'client' };
 }
+
+const MODEL_POLICY_SECTIONS = ['subagents', 'compaction', 'ouroboros', 'auto_mode'] as const;
+const AUTO_MODE_UNSUPPORTED = new Set(['claude-opus-5', 'claude-opus-5-5', 'claude-sonnet-5-5']);
 
 export const COMPACTION_MODEL_HEADER = 'x-claude-sub-compaction-model';
 export const COMPACTION_POLICY_FEATURE = 'compaction-model-policy';
@@ -17,7 +21,12 @@ export const DYNAMIC_POLICY_FEATURE = 'dynamic-model-policy';
 export const DYNAMIC_POLICY_HEADER = 'x-claude-sub-dynamic-policy';
 
 export function defaultModelPolicy(): ModelPolicy {
-  return { subagents: { model: 'inherit', force: false }, compaction: { model: 'inherit' }, ouroboros: { model: 'inherit' } };
+  return {
+    subagents: { model: 'inherit', force: false },
+    compaction: { model: 'inherit' },
+    ouroboros: { model: 'inherit' },
+    auto_mode: { model: 'inherit', server: 'inherit' },
+  };
 }
 
 /** Loads shared defaults and per-PC overrides, or one explicitly selected policy file. */
@@ -51,30 +60,47 @@ export function loadModelPolicy(registry: Registry, options: { root?: string; pa
     if (!partial && ('model' in value || 'force' in value)) {
       readSelection(value, 'subagents');
     } else {
-      if (Object.keys(value).some(key => !['subagents', 'compaction', 'ouroboros'].includes(key))) {
-        throw new ConfigError(`${path}: expected only subagents, compaction and ouroboros sections`);
+      if (Object.keys(value).some(key => !MODEL_POLICY_SECTIONS.some(section => section === key))) {
+        throw new ConfigError(`${path}: expected only ${MODEL_POLICY_SECTIONS.join(', ')} sections`);
       }
-      for (const section of ['subagents', 'compaction', 'ouroboros'] as const) {
+      for (const section of MODEL_POLICY_SECTIONS) {
         if (section in value) readSelection(value[section], section);
       }
     }
 
     function readSelection(selection: unknown, section: keyof ModelPolicy): void {
       const agent = section === 'subagents';
-      if (!isObject(selection) || Object.keys(selection).some(key => !['model', ...(agent ? ['force'] : [])].includes(key))) {
-        throw new ConfigError(`${path}.${section}: expected model (string)${agent ? ' and force (boolean)' : ''}`);
+      const autoMode = section === 'auto_mode';
+      const keys = ['model', ...(agent ? ['force'] : []), ...(autoMode ? ['server'] : [])];
+      if (!isObject(selection) || Object.keys(selection).some(key => !keys.includes(key))) {
+        throw new ConfigError(`${path}.${section}: expected only ${keys.join(', ')}`);
       }
       if (!partial || 'model' in selection) {
         if (typeof selection.model !== 'string' || !/^[\x21-\x7e]+$/.test(selection.model)) throw new ConfigError(`${path}.${section}: expected model (string)`);
         const model = resolveModelId(registry, selection.model);
-        if (model !== 'inherit' && !registry.has(model)) {
-          throw new ConfigError(`${path}.${section}: model must be inherit or a registered model ID (${[...registry.keys()].join(', ')})`);
+        if (model !== 'inherit') {
+          const entry = registry.get(model);
+          if (!entry) {
+            throw new ConfigError(`${path}.${section}: model must be inherit or a registered model ID (${[...registry.keys()].join(', ')})`);
+          }
+          if (section === 'auto_mode' && (!entry.model.auto_mode_only || AUTO_MODE_UNSUPPORTED.has(model))) {
+            throw new ConfigError(`${path}.auto_mode: ${model} is not supported as a client classifier`);
+          }
+          if (section !== 'auto_mode' && entry.model.auto_mode_only) {
+            throw new ConfigError(`${path}.${section}: ${model} is reserved for the auto_mode policy`);
+          }
         }
         policy[section].model = model;
       }
       if (agent && (!partial || 'force' in selection)) {
         if (typeof selection.force !== 'boolean') throw new ConfigError(`${path}.${section}: expected force (boolean)`);
         policy.subagents.force = selection.force;
+      }
+      if (autoMode && 'server' in selection) {
+        if (selection.server !== 'inherit' && selection.server !== 'client') {
+          throw new ConfigError(`${path}.auto_mode: server must be inherit or client`);
+        }
+        policy.auto_mode.server = selection.server;
       }
     }
   }
@@ -95,6 +121,12 @@ export function applySubagentConfig(environment: NodeJS.ProcessEnv, config: Suba
 
 export function applyModelPolicy(environment: NodeJS.ProcessEnv, policy: ModelPolicy): void {
   applySubagentConfig(environment, policy.subagents);
+  if (policy.auto_mode.model !== 'inherit') {
+    environment.CLAUDE_CODE_AUTO_MODE_MODEL = policy.auto_mode.model;
+  }
+  if (policy.auto_mode.server === 'client') {
+    environment.CLAUDE_CODE_AUTO_MODE_SERVER = '0';
+  }
   if (policy.compaction.model !== 'inherit') {
     environment.CLAUDE_CODE_GATEWAY_HINT_HEADERS = '1';
     // Per-client selection avoids changing other sessions on the shared router.
@@ -115,6 +147,7 @@ export function assertSubagentVersion(version: string, config: SubagentConfig): 
 export function assertModelPolicyVersion(version: string, policy: ModelPolicy): void {
   assertSubagentVersion(version, policy.subagents);
   if (policy.compaction.model !== 'inherit') assertVersion(version, 273, 'Compaction model routing');
+  if (policy.auto_mode.model !== 'inherit') assertVersion(version, 302, 'Auto mode classifier model selection');
 }
 
 export function assertDynamicPolicyVersion(version: string): void {

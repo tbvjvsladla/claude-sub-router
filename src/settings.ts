@@ -21,7 +21,7 @@ export function readSettings(root = ROOT): JsonObject {
   return value;
 }
 
-export function buildSettings(existing: JsonObject, registry: Registry): JsonObject {
+export function buildSettings(existing: JsonObject, registry: Registry, classifierModel = 'inherit'): JsonObject {
   if (!registry.size) throw new ConfigError('Model registry must not be empty');
   const settings = structuredClone(existing);
   const picker = settings.modelPicker ?? {};
@@ -34,9 +34,11 @@ export function buildSettings(existing: JsonObject, registry: Registry): JsonObj
     (PROVIDER_PICKER_ORDER.get(left.provider.id) ?? PROVIDER_PICKER_ORDER.size) -
     (PROVIDER_PICKER_ORDER.get(right.provider.id) ?? PROVIDER_PICKER_ORDER.size),
   );
-  settings.availableModels = orderedModels.map(([model]) => model);
+  settings.availableModels = orderedModels
+    .filter(([model, entry]) => !entry.model.auto_mode_only || model === classifierModel)
+    .map(([model]) => model);
   picker.replaceBuiltInOptions = true;
-  picker.options = orderedModels.map(([model, entry]) => ({
+  picker.options = orderedModels.filter(([, entry]) => !entry.model.auto_mode_only).map(([model, entry]) => ({
     model, label: entry.model.display_name, description: entry.model.description ?? entry.provider.name,
   }));
   settings.modelPicker = picker;

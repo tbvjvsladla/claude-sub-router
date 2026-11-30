@@ -13,11 +13,12 @@ const models = process.argv.slice(2);
 const authTest = models.length === 1 && models[0] === '--anthropic-auth';
 if (models.some(model => model.startsWith('--')) && !authTest) throw new Error('Use model IDs or --anthropic-auth');
 const defaultModel = getDefaultModel(registry);
+const mainModels = [...registry.values()].filter(({ model }) => !model.auto_mode_only).map(({ model }) => model.id);
 if (authTest && (registry.get(defaultModel)?.provider.auth !== 'claude_native' || !launchPreview().anthropic_auth.api_key_configured)) {
   throw new Error('--anthropic-auth requires a native Anthropic default model and a configured ANTHROPIC_API_KEY; add the key to the installed env file (values omitted)');
 }
 const cases = authTest ? [['claude', 'sonnet'], ['claude-sub', defaultModel], ['claude-sub', 'sonnet'], ['claude-sub', null]] : models.length ? models.map(model => ['claude-sub', model]) : [
-  ['claude', 'sonnet'], ...[...registry.keys()].map(model => ['claude-sub', model]),
+  ['claude', 'sonnet'], ...mainModels.map(model => ['claude-sub', model]),
 ];
 const directory = mkdtempSync(join(tmpdir(), 'claude-sub-cli-'));
 const reports = [];

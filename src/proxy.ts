@@ -211,7 +211,16 @@ export function createRouterServer(registry: Registry, options: ProxyOptions = {
     // Never infer a feature from prompt text, agent IDs or the main model.
     const model = requestClass === 'compaction' && compactionModel !== null ? compactionModel : resolveModelId(registry, body.model);
     const entry = registry.get(model);
-    if (!entry) throw new RouterError(400, 'Unknown model');
+    if (!entry) {
+      log('REJECTED', {
+        status: 400,
+        reason: 'unknown_model',
+        requested_model: /^[A-Za-z0-9_.:/@-]{1,160}$/.test(body.model) ? body.model : null,
+        request_class: requestClass && /^[a-z_]{1,32}$/.test(requestClass) ? requestClass : null,
+        path: url.pathname,
+      });
+      throw new RouterError(400, 'Unknown model');
+    }
     const counting = url.pathname.endsWith('/count_tokens');
     let payload = applyToolSchemaCompatibility(applyInlineToolCompatibility(applyReasoning(body, entry.model), entry.provider), entry.provider);
     if (entry.provider.id === 'meta') payload = applyMetaMessagesCompatibility(payload);

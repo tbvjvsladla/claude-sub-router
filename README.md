@@ -247,8 +247,8 @@ Sonnet의 `-p` 호출에 API 키를 전달합니다. `api_key_source`가 `provid
 
 ### PC별 모델 설정 (`subagents.local.yaml`)
 
-`config/subagents.yaml`은 Git으로 배포하는 **공통 기본값과 설명**입니다. 세 기능의 모델은
-모두 `inherit`, 서브 모델 강제 적용은 `false`가 기본값입니다. PC별 선택은
+`config/subagents.yaml`은 Git으로 배포하는 **공통 기본값과 설명**입니다. 기능별 모델과
+분류기 서버 정책은 `inherit`, 서브 모델 강제 적용은 `false`가 기본값입니다. PC별 선택은
 **`config/subagents.local.yaml`에 변경할 섹션과 키만 작성**하세요. 로컬 파일은 Git과
 Release/npm 배포에서 제외하며, 없어도 공통 기본값으로 실행됩니다.
 
@@ -270,6 +270,9 @@ compaction:
   model: inherit
 ouroboros:
   model: inherit
+auto_mode:
+  model: inherit
+  server: inherit
 ```
 
 위 내용은 공통 기본값입니다. 예를 들어 이 PC의 서브에이전트와 Ouroboros 모델만
@@ -307,18 +310,19 @@ ouroboros:
 | `subagents` | 일반 서브에이전트·Explore/Plan | Claude의 서브 모델 환경변수 설정 |
 | `compaction` | 자동 압축·`/compact`의 요약 요청 | 공식 `compaction` 요청 헤더를 보고 해당 요청만 라우팅 |
 | `ouroboros` | Ouroboros의 인터뷰·명확화 기본 모델, Claude Code backend | `OUROBOROS_CLARIFICATION_MODEL`과 `OUROBOROS_PIN_MODELS=1` 설정 |
+| `auto_mode` | 새 세션의 클라이언트 권한 분류기 | `CLAUDE_CODE_AUTO_MODE_MODEL` 설정. `server: client`로 클라이언트 심사 선택 가능 |
 
 위 로컬 예제는 메인 모델·공통 압축 설정·로컬 Ouroboros 선택을 유지하면서
 일반 서브에이전트를 GPT로 보냅니다.
 업데이트한 라우터와 `claude-sub`를 실행한 뒤에는 로컬 파일을 저장하면 **다음에 시작하는
 서브에이전트와 다음 압축 요청**부터 새 설정을 읽습니다. 실행 중인 서브에이전트와
 이미 시작한 압축은 기존 모델을 유지하며, 재개하는 기존 서브에이전트도 모델을 유지합니다.
-Ouroboros 설정 변경은 새 `claude-sub` 세션부터 적용됩니다. `inherit`와 `force`의 의미는
+Ouroboros와 auto mode 설정 변경은 새 `claude-sub` 세션부터 적용됩니다. `inherit`와 `force`의 의미는
 위와 같습니다. 잘못된 설정은 해당 호출을 거부하므로 파일을 수정하세요.
 
 업데이트 전부터 열려 있던 세션은 새 기능을 로드할 수 없으므로 **업데이트 후 한 번은**
-종료하고 `claude-sub --resume`으로 다시 여세요. 이후 YAML 변경에는 재시작이 필요하지
-않습니다. `claude-sub --check`의 `model_policy`는 현재 파일의 병합 결과이며 실행 중인
+종료하고 `claude-sub --resume`으로 다시 여세요. 이후 서브에이전트와 압축 정책은 열린
+세션에서도 갱신됩니다. `claude-sub --check`의 `model_policy`는 현재 파일의 병합 결과이며 실행 중인
 에이전트의 모델은 `/tasks`에서 확인합니다. Claude Code 2.1.304 이상과 플러그인 기능이
 필요합니다. `--safe-mode`, `--bare`는 이 기능과 함께 사용할 수 없습니다. Claude Code의
 설정이나 관리 정책으로 플러그인 hook을 끈 경우 서브에이전트는 시작 시 설정을 유지하며
@@ -394,6 +398,47 @@ CLAUDE_SUB_SUBAGENT_CONFIG=/path/to/subagents.yaml claude-sub
 명시적 파일 경로는 실행 전에 거부합니다. 로컬 오류를 무시하고 공통값으로 대체하지 않습니다.
 키 누락이나 Provider 오류를 다른 모델로 자동 대체하지 않습니다.
 모델 선택과 해당 모델의 Artifact 도구·압축·플러그인 호환성은 별도 검증 대상입니다.
+
+### 서드파티 모델의 auto mode 권한 심사
+
+Kimi, Gemini, DeepSeek 같은 메인 모델은 대화를 진행하고 도구 사용을 제안합니다.
+Claude Code에서 auto mode가 켜져 있고 권한 규칙만으로 판단할 수 없는 동작이면
+Bash나 Edit 같은 도구를 실행하기 전에 별도 권한 심사가 필요합니다. Claude Code가
+직접 심사를 요청할 때 기본 분류기는 Sonnet 5입니다. 라우터의 명시 분류기 선택은
+현재 `claude-sonnet-5`를 지원합니다. 이 경로를 사용하면 메인 대화는 선택한
+서드파티 Provider에서, 심사가 필요한 도구의 분류 요청은 Anthropic에서 처리합니다.
+[Claude Code의 기본 분류기와 선택 규칙](https://code.claude.com/docs/en/permission-modes#default-classifier-model)
+
+| 설정과 권한 모드 | 서드파티 세션의 동작 |
+| --- | --- |
+| `model: inherit`, `server: inherit`에서 auto mode 사용 | Claude Code가 심사 경로를 선택합니다. 서버가 심사하면 별도의 클라이언트 분류 요청이 없을 수 있습니다. 이 프로젝트의 기본 허용 목록에는 Sonnet 5가 빠져 있으므로, 클라이언트 기본 분류기가 정책상 제외되면 Claude Code는 서드파티 세션 모델로 심사할 수 있습니다. 그 모델의 답변을 판정으로 읽을 수 없으면 해당 도구 호출이 차단됩니다. 메인 대화는 계속 선택한 서드파티 모델에 전달됩니다. |
+| `model: claude-sonnet-5`, `server: client`에서 auto mode 사용 | Claude Code가 심사 요청을 직접 보냅니다. 이 프로젝트는 Sonnet 5를 세션 허용 목록에 넣고 클라이언트 분류기로 지정합니다. Anthropic에서 따로 지정한 분류기나 관리 모델 정책이 우선할 수 있으므로 실제 모델은 디버그 로그에서 확인합니다. |
+| Manual 권한 모드 사용 | 메인 모델은 서드파티 Provider를 계속 사용합니다. 일반 도구 동작은 권한 규칙과 필요한 사용자 승인으로 처리합니다. 대화형에서는 `--permission-mode default`로 시작할 수 있습니다. |
+
+서드파티 분류기가 판정을 내리지 못하면 메인 모델이 같은 도구를 다시 요청하거나
+사용자에게 수동 실행을 제안할 수 있습니다. 이때 분류기 실패와 도구 실행 결과는
+Claude Code 로그의 서로 다른 이벤트로 확인할 수 있습니다.
+
+PC별로 Sonnet 5가 도구를 심사하도록 지정하려면 `config/subagents.local.yaml`에
+다음 설정을 추가하고 새 `claude-sub` 세션을 시작하세요.
+
+```yaml
+auto_mode:
+  model: claude-sonnet-5
+  server: client
+```
+
+`claude-sub --check`의 `auto_mode`에서 설정을 확인할 수 있습니다. 실제 실행에서는
+`/status`의 `Auto mode server`와 `--debug-file` 로그의 `classifier_request_started`에서
+심사 경로와 모델을 확인합니다. [서버와 클라이언트의 심사 방식](https://code.claude.com/docs/en/permission-modes#server-side-classifier-review) · [분류 실패 시 동작](https://code.claude.com/docs/en/permission-modes#when-auto-mode-falls-back)
+
+Sonnet 분류 요청은 대화형 Claude Code가 선택한 Anthropic 인증을 사용합니다.
+구독 한도가 소진되면 라우터는 한도 응답을 그대로 전달합니다. 등록된
+`ANTHROPIC_API_KEY`로 전환하려면 대화형 `claude-sub`의 `/config`에서
+**Use custom API key**를 켜고 `/status`에서 활성 인증을 확인하세요. 이 옵션은
+세션에 키가 전달된 경우 표시되며, 선택 후 Sonnet 분류 요청은 해당 키의
+Anthropic Console 사용량으로 집계됩니다.
+[Sonnet 로그인과 Anthropic API 키](#sonnet-로그인과-anthropic-api-키)
 
 ## 모델 설정
 

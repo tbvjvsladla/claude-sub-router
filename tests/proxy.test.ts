@@ -141,6 +141,55 @@ test('concurrent native login and API sessions retain their credentials, includi
   } finally { await close(proxy); }
 });
 
+test('Sonnet 5 classifier forwards thinking off, caller auth and 429 without rerouting', async () => {
+  const calls: { body: JsonObject; headers: Headers; url: string }[] = [];
+  const events: { event: string; metadata: JsonObject }[] = [];
+  const error = { type: 'error', error: { type: 'rate_limit_error', message: 'FAKE_LIMIT' } };
+  const proxy = createRouterServer(loadRegistry(), {
+    environment: { ANTHROPIC_API_KEY: 'FAKE_SERVER_KEY' },
+    fetch: async (input, init) => {
+      calls.push({ body: JSON.parse(String(init?.body)), headers: new Headers(init?.headers), url: String(input) });
+      return Response.json(error, { status: 429, headers: { 'retry-after': '30', 'anthropic-ratelimit-unified-status': 'rejected' } });
+    },
+    log: (event, metadata) => events.push({ event, metadata }),
+  });
+  const base = await listen(proxy);
+  const body = { model: 'claude-sonnet-5', thinking: { type: 'disabled' }, max_tokens: 64 };
+  try {
+    const response = await fetch(`${base}/v1/messages`, {
+      method: 'POST',
+      headers: { 'x-api-key': 'FAKE_CLIENT_KEY', 'x-claude-code-request-class': 'auxiliary' },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, 429);
+    assert.equal(response.headers.get('retry-after'), '30');
+    assert.equal(response.headers.get('anthropic-ratelimit-unified-status'), 'rejected');
+    assert.deepEqual(await response.json(), error);
+    assert.equal(calls.length, 1);
+    const [call] = calls;
+    assert.ok(call);
+    assert.deepEqual(call.body, body);
+    assert.equal(call.url, 'https://api.anthropic.com/v1/messages');
+    assert.equal(call.headers.get('x-api-key'), 'FAKE_CLIENT_KEY');
+
+    const rejected = await fetch(`${base}/v1/messages`, {
+      method: 'POST',
+      headers: { 'x-claude-code-request-class': 'auxiliary' },
+      body: JSON.stringify({ model: 'missing-sonnet', messages: [{ role: 'user', content: 'FAKE_PROMPT' }] }),
+    });
+    assert.equal(rejected.status, 400);
+    assert.deepEqual(await rejected.json(), { detail: 'Unknown model' });
+    assert.equal(calls.length, 1);
+    assert.deepEqual(events.at(-1), {
+      event: 'REJECTED',
+      metadata: { status: 400, reason: 'unknown_model', requested_model: 'missing-sonnet', request_class: 'auxiliary', path: '/v1/messages' },
+    });
+    assert.equal(JSON.stringify(events).includes('FAKE_'), false);
+  } finally {
+    await close(proxy);
+  }
+});
+
 test('compaction policy is isolated per client and official request class; other requests keep their model', async () => {
   const registry = loadRegistry();
   const calls: { body: JsonObject; headers: Headers; url: string }[] = [];

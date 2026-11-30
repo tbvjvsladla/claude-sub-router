@@ -26,3 +26,10 @@ models:
         xhigh: xhigh
         max: max
       unsupported_level: error
+
+  - id: claude-sonnet-5
+    upstream_model: claude-sonnet-5
+    display_name: Sonnet 5
+    auto_mode_only: true
+    reasoning:
+      mode: observe

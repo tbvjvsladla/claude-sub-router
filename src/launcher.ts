@@ -15,7 +15,7 @@ import type { ModelPolicy } from './subagents.ts';
 export function buildLaunchConfig(registry: Registry, existing: JsonObject, inherited: NodeJS.ProcessEnv, policy: ModelPolicy = defaultModelPolicy()) {
   const defaultModel = getDefaultModel(registry);
   if (!defaultModel) throw new ConfigError('Exactly one model must have default: true');
-  const settings = buildSettings(existing, registry);
+  const settings = buildSettings(existing, registry, policy.auto_mode.model);
   if ('apiKeyHelper' in settings || 'env' in settings) throw new ConfigError('Launcher settings must not contain apiKeyHelper or env');
   const environment = { ...inherited };
   for (const name of [
@@ -59,6 +59,10 @@ export function launchPreview(registry = loadRegistry(), existing = readSettings
     subagent_model: environment.CLAUDE_CODE_SUBAGENT_MODEL ?? 'inherit',
     subagent_force: environment.CLAUDE_CODE_SUBAGENT_MODEL_FORCE === '1',
     model_policy: policy,
+    auto_mode: {
+      configured_client_model: environment.CLAUDE_CODE_AUTO_MODE_MODEL ?? null,
+      server_override: environment.CLAUDE_CODE_AUTO_MODE_SERVER ?? null,
+    },
     anthropic_auth: { api_key_configured: !!environment.ANTHROPIC_API_KEY, api_key_source: process.env.ANTHROPIC_API_KEY?.trim() ? 'inherited_environment' : environment.ANTHROPIC_API_KEY ? 'provider_env_file' : 'none', interactive: 'claude_code_policy', print: environment.ANTHROPIC_API_KEY ? 'api_key' : 'claude_code_policy' },
     available_models: settings.availableModels, router_auth: 'none', runtime: 'typescript',
   };

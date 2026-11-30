@@ -18,9 +18,10 @@ test('subagent YAML rejects mistakes and missing explicit paths, with backward c
       writeFileSync(path, source);
       assert.throws(() => loadSubagentConfig(registry, { path }));
     }
-    for (const model of ['inherit', ...registry.keys()]) {
-      writeFileSync(path, `model: ${model}\nforce: true\n`);
-      assert.deepEqual(loadSubagentConfig(registry, { path }), { model, force: true });
+    const subagentModels = [...registry.values()].filter(({ model }) => !model.auto_mode_only);
+    for (const modelId of ['inherit', ...subagentModels.map(({ model }) => model.id)]) {
+      writeFileSync(path, `model: ${modelId}\nforce: true\n`);
+      assert.deepEqual(loadSubagentConfig(registry, { path }), { model: modelId, force: true });
     }
   } finally { rmSync(root, { recursive: true, force: true }); }
 });
@@ -55,10 +56,11 @@ test('shared feature defaults are inherit and explicit policy files retain legac
     writeFileSync(path, 'model: deepseek-flash\nforce: true\n');
     assert.deepEqual(loadModelPolicy(registry, { path }), { ...defaultModelPolicy(), subagents: { model: 'deepseek-flash', force: true } });
     writeFileSync(path, 'subagents:\n  model: deepseek-flash\n  force: false\ncompaction:\n  model: gpt-6-luna\nouroboros:\n  model: gpt-6.1-sol\n');
-    assert.deepEqual(loadModelPolicy(registry, { path }), { subagents: { model: 'deepseek-flash', force: false }, compaction: { model: 'O_gpt-6-luna' }, ouroboros: { model: 'O_gpt-6.1-sol' } });
-    for (const section of ['compaction', 'ouroboros'] as const) for (const model of registry.keys()) {
-      writeFileSync(path, `${section}:\n  model: ${model}\n`);
-      assert.deepEqual(loadModelPolicy(registry, { path }), { ...defaultModelPolicy(), [section]: { model } });
+    assert.deepEqual(loadModelPolicy(registry, { path }), { ...defaultModelPolicy(), subagents: { model: 'deepseek-flash', force: false }, compaction: { model: 'O_gpt-6-luna' }, ouroboros: { model: 'O_gpt-6.1-sol' } });
+    for (const section of ['compaction', 'ouroboros'] as const) for (const { model } of registry.values()) {
+      if (model.auto_mode_only) continue;
+      writeFileSync(path, `${section}:\n  model: ${model.id}\n`);
+      assert.deepEqual(loadModelPolicy(registry, { path }), { ...defaultModelPolicy(), [section]: { model: model.id } });
     }
     for (const source of [
       '{}', '[]', 'compact:\n  model: inherit', 'compaction: null', 'compaction:\n  model: missing',
@@ -93,6 +95,7 @@ test('local policy overrides individual keys, including false and inherit, while
     assert.deepEqual(loadModelPolicy(registry, { root }), { ...baseline, subagents: { model: 'O_gpt-6.1-sol', force: true } });
     writeFileSync(shared, source.replace('O_gpt-6-luna', 'deepseek-pro').replace('force: true', 'force: false'));
     assert.deepEqual(loadModelPolicy(registry, { root }), {
+      ...defaultModelPolicy(),
       subagents: { model: 'O_gpt-6.1-sol', force: false }, compaction: { model: 'deepseek-pro' }, ouroboros: baseline.ouroboros,
     });
     assert.equal(readFileSync(local, 'utf8'), override);
@@ -197,6 +200,53 @@ test('compaction selection checks the version needed for official request hints,
   for (const version of ['2.1.272', '2.0.999', 'unknown']) assert.throws(() => assertModelPolicyVersion(version, policy), /2.1.273/);
   for (const version of ['2.1.273 (Claude Code)', '2.1.294', '2.2.0', '3.0.0']) assert.doesNotThrow(() => assertModelPolicyVersion(version, policy));
   assert.doesNotThrow(() => assertModelPolicyVersion('unknown', defaultModelPolicy()));
+});
+
+test('auto mode opts in to the native classifier without changing the main model or picker', () => {
+  const registry = loadRegistry();
+  const root = mkdtempSync(join(tmpdir(), 'claude-sub-auto-mode-'));
+  try {
+    const directory = join(root, 'config');
+    mkdirSync(directory);
+    const local = join(directory, 'subagents.local.yaml');
+    const inherited = { CLAUDE_CODE_AUTO_MODE_MODEL: 'caller-model', CLAUDE_CODE_AUTO_MODE_SERVER: '1' };
+    const baseline = buildLaunchConfig(registry, {}, inherited, loadModelPolicy(registry, { root }));
+    assert.equal(baseline.environment.CLAUDE_CODE_AUTO_MODE_MODEL, 'caller-model');
+    assert.ok(Array.isArray(baseline.settings.availableModels));
+    assert.equal(baseline.settings.availableModels.includes('claude-sonnet-5'), false);
+
+    writeFileSync(local, 'auto_mode: { model: claude-sonnet-5 }\n');
+    const policy = loadModelPolicy(registry, { root });
+    const selected = buildLaunchConfig(registry, {}, inherited, policy);
+    assert.equal(selected.environment.CLAUDE_CODE_AUTO_MODE_MODEL, 'claude-sonnet-5');
+    assert.equal(selected.environment.CLAUDE_CODE_AUTO_MODE_SERVER, '1');
+    assert.equal(inherited.CLAUDE_CODE_AUTO_MODE_MODEL, 'caller-model');
+    assert.ok(Array.isArray(selected.settings.availableModels));
+    assert.deepEqual(selected.settings.availableModels.filter(model => model !== 'claude-sonnet-5'), baseline.settings.availableModels);
+    assert.ok(selected.settings.availableModels.includes('claude-sonnet-5'));
+    assert.deepEqual(selected.settings.modelPicker, baseline.settings.modelPicker);
+    assert.equal(selected.settings.model, 'claude-sonnet-5-5');
+    assert.throws(() => assertModelPolicyVersion('2.1.301', policy), /2.1.302/);
+    assert.doesNotThrow(() => assertModelPolicyVersion('2.1.302', policy));
+
+    writeFileSync(join(directory, 'subagents.yaml'), 'auto_mode: { model: claude-sonnet-5 }\n');
+    writeFileSync(local, 'auto_mode: { server: client }\n');
+    const clientPolicy = loadModelPolicy(registry, { root });
+    assert.deepEqual(clientPolicy.auto_mode, { model: 'claude-sonnet-5', server: 'client' });
+    assert.equal(buildLaunchConfig(registry, {}, inherited, clientPolicy).environment.CLAUDE_CODE_AUTO_MODE_SERVER, '0');
+    assert.equal(inherited.CLAUDE_CODE_AUTO_MODE_SERVER, '1');
+    writeFileSync(local, 'auto_mode: { server: false }\n');
+    assert.throws(() => loadModelPolicy(registry, { root }), /server must be inherit or client/);
+
+    for (const model of ['claude-sonnet-5-5', 'missing']) {
+      writeFileSync(local, `auto_mode: { model: ${model} }\n`);
+      assert.throws(() => loadModelPolicy(registry, { root }), ConfigError);
+    }
+    writeFileSync(local, 'compaction: { model: claude-sonnet-5 }\n');
+    assert.throws(() => loadModelPolicy(registry, { root }), /reserved for the auto_mode policy/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 test('force refuses unsupported or unknown Claude versions instead of silently using another model', () => {

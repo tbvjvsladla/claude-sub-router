@@ -193,6 +193,8 @@ test('thinking off normalizes to none even with a stale positive effort or no ou
       if (unsupported) {
         assert.throws(() => applyReasoning(body, model), /does not support reasoning effort: none/);
         assert.throws(() => applyReasoning({ thinking: { type: 'disabled' } }, model), /does not support reasoning effort: none/);
+      } else if (model.reasoning?.mode === 'observe') {
+        assert.deepEqual(applyReasoning(body, model), original);
       } else {
         const output_config = { format: { type: 'json_schema' } };
         assert.deepEqual(applyReasoning(body, model), { ...original, output_config });

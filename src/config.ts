@@ -27,6 +27,7 @@ export interface Model {
   display_name: string;
   description?: string;
   default?: boolean;
+  auto_mode_only?: boolean;
   context?: { window: number; auto_compact_threshold?: number };
   reasoning?: Reasoning;
 }
@@ -160,7 +161,10 @@ export function loadRegistry(directory = join(ROOT, 'config/providers')): Regist
     if (!models.length) throw new ConfigError(`${name}: models must not be empty`);
     for (const [index, model] of models.entries()) {
       const location = `${name}.models[${index}]`;
-      fields(model, { id: 'string', upstream_model: 'string', display_name: 'string' }, { description: 'string', default: 'boolean', context: 'object', reasoning: 'object' }, location);
+      fields(model, { id: 'string', upstream_model: 'string', display_name: 'string' }, { description: 'string', default: 'boolean', auto_mode_only: 'boolean', context: 'object', reasoning: 'object' }, location);
+      if (model.auto_mode_only === true && (model.default === true || auth !== 'claude_native' || model.id !== model.upstream_model)) {
+        throw new ConfigError(`${location}: auto_mode_only requires a non-default native model with matching model IDs`);
+      }
       if (model.context !== undefined) {
         fields(model.context, { window: 'integer' }, { auto_compact_threshold: 'integer' }, `${location}.context`);
         if (Number(model.context.auto_compact_threshold ?? model.context.window) > Number(model.context.window)) {

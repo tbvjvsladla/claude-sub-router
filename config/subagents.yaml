@@ -8,7 +8,7 @@
 #   kimi-k3.1-pro               (MOONSHOT_API_KEY)
 #   minimax-m3                  (MINIMAX_API_KEY)
 #   O_ 접두사가 붙은 모델         (C_OPENROUTER_API_KEY / P_OPENROUTER_API_KEY)
-# Anthropic 등록 ID: claude-sonnet-5-5. 예: model: O_gpt-6.1-sol
+# Anthropic 메인 기본 모델은 claude-sonnet-5-5입니다. claude-sonnet-5는 아래 분류기 정책에서 선택합니다.
 # 서브에이전트·압축은 저장 후 새 호출부터 적용됩니다. Ouroboros는 새 세션부터 적용됩니다.
 # 오류 시 다른 모델로 자동 대체하지 않습니다.
 
@@ -28,3 +28,14 @@ ouroboros:
   # inherit는 메인 모델 상속이 아니라 Ouroboros 자체 선택을 유지합니다.
   # 자동 Opus 선택을 피하려면 로컬 파일에서 등록된 Sonnet 등을 명시하세요.
   model: inherit
+
+auto_mode:
+  # 새 세션의 클라이언트 권한 분류기. 현재 명시 선택은 claude-sonnet-5를 지원합니다.
+  # PC별로 고정하려면 subagents.local.yaml의 auto_mode.model에 claude-sonnet-5를 적습니다.
+  # 구독 한도에 도달해도 등록된 ANTHROPIC_API_KEY로 자동 전환되지 않습니다.
+  # 대화형 claude-sub에서 API 키로 전환하려면 /config에서 Use custom API key를 켜고
+  # /status에서 활성 인증을 확인하세요. 이 옵션은 세션에 키가 전달된 경우 표시됩니다.
+  # 키 사용 중 Sonnet 분류 요청은 해당 키의 Anthropic Console API 사용량으로 집계됩니다.
+  model: inherit
+  # client는 서버 리뷰 대신 Claude Code가 직접 분류기를 호출하게 합니다.
+  server: inherit
