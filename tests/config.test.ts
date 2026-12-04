@@ -58,18 +58,28 @@ test('OpenRouter GPT models share positive efforts but declare different none su
   for (const id of ['deepseek-pro', 'deepseek-flash']) assert.deepEqual(registry.get(id)?.model.reasoning?.mapping?.none, { action: 'disable' });
 });
 
-test('MiniMax M3.1 Flash maps positive efforts and rejects thinking off before sending upstream', () => {
-  const { provider, model } = loadRegistry().get('minimax-m3.1-flash')!;
-  assert.equal(provider.base_url, 'https://api.minimax.io/anthropic');
-  assert.equal(provider.api_key_env, 'MINIMAX_API_KEY');
-  assert.equal(model.upstream_model, 'MiniMax-M3.1-Flash');
-  assert.deepEqual(model.context, { window: 1000000, auto_compact_threshold: 800000 });
-  for (const effort of ['low', 'medium', 'high', 'xhigh', 'max']) {
-    const body = { output_config: { effort }, thinking: { type: 'adaptive' } };
-    assert.deepEqual(applyReasoning(body, model), body);
-    assert.throws(() => applyReasoning({ ...body, thinking: { type: 'disabled' } }, model), /does not support reasoning effort: none/);
+test('MiniMax M4 and M3.1 Flash preserve positive efforts and reject thinking off', () => {
+  const registry = loadRegistry();
+  const cases = [
+    { id: 'minimax-m4', upstream: 'MiniMax-M4', autoCompactWindow: 524_288 },
+    { id: 'minimax-m3.1-flash', upstream: 'MiniMax-M3.1-Flash', autoCompactWindow: 800_000 },
+  ];
+  for (const { id, upstream, autoCompactWindow } of cases) {
+    const entry = registry.get(id);
+    assert.ok(entry);
+    const { provider, model } = entry;
+    assert.equal(provider.base_url, 'https://api.minimax.io/anthropic');
+    assert.equal(provider.api_key_env, 'MINIMAX_API_KEY');
+    assert.equal(model.upstream_model, upstream);
+    assert.deepEqual(model.context, { window: 1_000_000, auto_compact_threshold: autoCompactWindow });
+    for (const effort of ['low', 'medium', 'high', 'xhigh', 'max']) {
+      const body = { output_config: { effort }, thinking: { type: 'adaptive' } };
+      assert.deepEqual(applyReasoning(body, model), body);
+      assert.throws(() => applyReasoning({ ...body, thinking: { type: 'disabled' } }, model), /does not support reasoning effort: none/);
+    }
+    assert.deepEqual(applyReasoning({}, model), {});
+    assert.throws(() => applyReasoning({ output_config: { effort: 'none' } }, model), /does not support reasoning effort: none/);
   }
-  assert.throws(() => applyReasoning({ output_config: { effort: 'none' } }, model), /does not support reasoning effort: none/);
 });
 
 test('Z.ai models share Coding Plan settings and require reasoning', () => {
@@ -189,7 +199,7 @@ test('thinking off normalizes to none even with a stale positive effort or no ou
     for (const effort of [...REASONING_LEVELS, null, undefined]) {
       const body = { output_config: { effort, format: { type: 'json_schema' } }, thinking: { type: 'disabled' }, messages: [{ role: 'assistant', content: [{ type: 'thinking', thinking: 'FAKE', signature: 'FAKE' }] }], tools: [{ name: 'Read' }] };
       const original = structuredClone(body);
-      const unsupported = ['O_gpt-6.1-sol', 'O_gpt-6.2-sol', 'O_claude-opus-5.5', 'O_claude-sonnet-5.5', 'O_gemini-4-carbon', 'O_gemini-4-neon', 'O_gemini-4-hydrogen', 'claude-sonnet-5-5', 'minimax-m3.1-flash', 'kimi-k3.1-pro', 'glm-5.4', 'glm-5.3', 'glm-5.3-flash', 'muse-wonder-1.0'].includes(model.id);
+      const unsupported = ['O_gpt-6.1-sol', 'O_gpt-6.2-sol', 'O_claude-opus-5.5', 'O_claude-sonnet-5.5', 'O_gemini-4-carbon', 'O_gemini-4-neon', 'O_gemini-4-hydrogen', 'claude-sonnet-5-5', 'minimax-m4', 'minimax-m3.1-flash', 'kimi-k3.1-pro', 'glm-5.4', 'glm-5.3', 'glm-5.3-flash', 'muse-wonder-1.0'].includes(model.id);
       if (unsupported) {
         assert.throws(() => applyReasoning(body, model), /does not support reasoning effort: none/);
         assert.throws(() => applyReasoning({ thinking: { type: 'disabled' } }, model), /does not support reasoning effort: none/);
@@ -213,7 +223,7 @@ test('model picker groups providers in display order while preserving each provi
   const settings = buildSettings({}, registry);
   const expected = [
     'claude-sonnet-5-5', 'deepseek-pro', 'deepseek-flash', 'kimi-k3.1-pro',
-    'minimax-m3.1-flash', 'minimax-m3', 'glm-5.4', 'glm-5.3', 'glm-5.3-flash',
+    'minimax-m4', 'minimax-m3.1-flash', 'minimax-m3', 'glm-5.4', 'glm-5.3', 'glm-5.3-flash',
     'muse-wonder-1.0', 'O_claude-opus-5.5', 'O_claude-sonnet-5.5', 'O_claude-haiku-5.5',
     'O_gpt-6.2-sol', 'O_gpt-6.1-terra', 'O_gpt-6-luna', 'O_gemini-4-carbon', 'O_gemini-4-neon',
     'O_gemini-4-hydrogen', 'O_gpt-6.1-sol',
@@ -247,6 +257,7 @@ test('settings and launcher preserve the native profile and apply routing only t
   const modelSettings = settings.modelSettings as Record<string, Record<string, unknown>>;
   assert.equal(modelSettings['kimi-k3.1-pro']?.autoCompactWindow, 800000);
   assert.equal(modelSettings['kimi-k3.1-pro']?.unrelated, 'keep');
+  assert.equal(modelSettings['minimax-m4']?.autoCompactWindow, 524_288);
   assert.equal(modelSettings['minimax-m3']?.autoCompactWindow, 800000);
   assert.equal(modelSettings['O_gpt-6.1-sol']?.autoCompactWindow, 800000);
   assert.equal(modelSettings['O_gpt-6-luna']?.autoCompactWindow, 800000);

@@ -51,7 +51,7 @@ PC마다 서브에이전트·압축·Ouroboros 모델을 다르게 쓰려면 설
 
 `envs/.env.example`에 `MOONSHOT_API_KEY`, `DEEPSEEK_API_KEY`, `MINIMAX_API_KEY`,
 `ZAI_API_KEY`, `META_API_KEY`, `OPENROUTER_API_KEY`, 선택 항목인 `ANTHROPIC_API_KEY` 칸이 있습니다.
-MiniMax M3와 M3.1 Flash는 `config/providers/minimax.yaml`로 등록되어 있으며 실제 호출에는
+MiniMax M4, M3.1 Flash, M3는 `config/providers/minimax.yaml`로 등록되어 있으며 실제 호출에는
 `MINIMAX_API_KEY`가 필요합니다. 기존 키 파일을 쓰는 경우 그 파일에 키를 추가하세요.
 
 GitHub 저장소에는 서비스별 빈 예제 `envs/china.env.example`, `envs/usa.env.example`,
@@ -518,7 +518,7 @@ API 클라이언트는 `output_config: { effort: none }`을 직접 보낼 수도
 | Kimi K3.1 Pro | HTTP 400 | `low` | `high` | `high` | `max` | `max` |
 | GLM-5.4 / GLM-5.3 / GLM-5.3 Flash | HTTP 400 | `low` | `high` | `high` | `max` | `max` |
 | MiniMax M3 | thinking 끄기 | effort 제거 | effort 제거 | effort 제거 | effort 제거 | effort 제거 |
-| MiniMax M3.1 Flash | HTTP 400 | `low` | `medium` | `high` | `xhigh` | `max` |
+| MiniMax M4 / M3.1 Flash | HTTP 400 | `low` | `medium` | `high` | `xhigh` | `max` |
 
 Kimi K3.1 Pro는 thinking이 필수이며 `none`·thinking 끄기는 upstream 호출 전에
 HTTP 400으로 거부합니다. effort를 생략하면 Provider 기본값 `high`가 적용됩니다.
@@ -624,28 +624,29 @@ claude-sub --model kimi-k3.1-pro -p 'Reply with exactly OK.' --effort low
 claude-sub --model deepseek-flash -p 'Reply with exactly OK.' --effort low
 ```
 
-### MiniMax M3와 M3.1 Flash
+### MiniMax M4, M3.1 Flash, M3
 
-신규 `minimax-m3.1-flash`는 공식 API의 **`MiniMax-M3.1-Flash`**로 연결합니다.
-컨텍스트는 1,000,000토큰, 자동 압축은 800,000토큰입니다.
-Claude Code에서 선택한 `low`, `medium`, `high`, `xhigh`, `max`를
-Provider의 같은 단계로 자동 매핑합니다. 실행할 때 `--effort`를 따로 지정할 필요는 없습니다.
-API 요청에 effort 자체가 없으면 Provider 기본값 `max`가 적용됩니다.
-이 모델은 추론이 필수이므로 thinking 끄기 또는 `none`은 로컬에서 HTTP 400으로 거부합니다.
+| `claude-sub` 모델 ID | MiniMax API 모델 | API 컨텍스트 | Claude Code 자동 압축 창 |
+| --- | --- | ---: | ---: |
+| `minimax-m4` | `MiniMax-M4` | 1,000,000 | 524,288 |
+| `minimax-m3.1-flash` | `MiniMax-M3.1-Flash` | 1,000,000 | 800,000 |
+| `minimax-m3` | `MiniMax-M3` | 1,000,000 | 800,000 |
+
+M4는 MiniMax의 Claude Code 권장값인 524,288토큰을 모델별 `autoCompactWindow`로 적용합니다.
+M3와 M3.1 Flash의 800,000토큰은 이 프로젝트에서 정한 값입니다.
+현재 `claude-sub`의 커스텀 모델 공통 컨텍스트 상한은 900,000토큰입니다.
+[MiniMax Claude Code 가이드](https://platform.minimax.io/docs/m-plan/claude-code).
+
+M4와 M3.1 Flash는 Claude Code가 보낸 `low`, `medium`, `high`, `xhigh`, `max`를
+`output_config.effort`에 그대로 전달합니다. 필드가 생략되면 MiniMax API 기본값 `max`가 적용됩니다.
+두 모델 모두 thinking이 필수이며 `none` 또는 thinking 끄기는 라우터에서 HTTP 400으로 거부합니다.
 
 ```bash
-claude-sub --model minimax-m3.1-flash
+claude-sub --model minimax-m4 --effort max
 ```
 
-`minimax-m3`는 공식 API의 `MiniMax-M3`로 연결합니다. 컨텍스트는 공식 문서의
-1,000,000토큰을 사용하며, 자동 압축 800,000토큰은 **이 프로젝트의 운영 정책**이지
-MiniMax가 제시한 별도 권장값은 아닙니다.
-
-M3의 추론 제어는 `thinking`으로 보존합니다. 공식 Anthropic 호환 문서는 단계형
-`output_config.effort` 조절을 **M3.1 Flash 전용**으로 명시하므로 M3에
-존재하지 않는 low/high 매핑을 만들지 않습니다. 6단계 표에서 `none`은
-`action: disable`, 나머지 단계는 `action: omit`로 지정합니다. 따라서 M3에서는
-추론을 켜고 끌 수 있지만 `/effort`로 단계별 추론 깊이가 조절되지는 않습니다.
+M3는 `thinking`으로 추론을 켜고 끌 수 있습니다. `none`은 `thinking: { type: disabled }`로
+변환하고, 나머지 단계에서는 `output_config.effort`를 제거한 뒤 `thinking`을 보존합니다.
 [MiniMax 공식 Anthropic API 문서](https://platform.minimax.io/docs/api-reference/text-anthropic-api),
 [M3 공식 모델 설명](https://github.com/MiniMax-AI/MiniMax-M3/blob/main/README.md).
 
