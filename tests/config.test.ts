@@ -224,7 +224,8 @@ test('model picker groups providers in display order while preserving each provi
   const expected = [
     'claude-sonnet-5-5', 'deepseek-pro', 'deepseek-flash', 'kimi-k3.1-pro',
     'minimax-m4', 'minimax-m3.1-flash', 'minimax-m3', 'glm-5.4', 'glm-5.3', 'glm-5.3-flash',
-    'muse-wonder-1.0', 'O_claude-opus-5.5', 'O_claude-sonnet-5.5', 'O_claude-haiku-5.5',
+    'muse-wonder-1.0', 'qwen4-max', 'qwen3.8-max', 'qwen3.8-flash',
+    'O_claude-opus-5.5', 'O_claude-sonnet-5.5', 'O_claude-haiku-5.5',
     'O_gpt-6.2-sol', 'O_gpt-6.1-terra', 'O_gpt-6-luna', 'O_gemini-4-carbon', 'O_gemini-4-neon',
     'O_gemini-4-hydrogen', 'O_gpt-6.1-sol',
   ];
@@ -242,7 +243,7 @@ test('model picker groups providers in display order while preserving each provi
 test('settings and launcher preserve the native profile and apply routing only to the child', () => {
   const registry = loadRegistry();
   const existing = { unrelated: true, model: 'kimi-k3.1-pro', modelSettings: { 'kimi-k3.1-pro': { unrelated: 'keep' } } };
-  const inherited = { PATH: '/usr/bin', ANTHROPIC_API_KEY: 'FAKE', ANTHROPIC_AUTH_TOKEN: 'FAKE', CLAUDE_CODE_OAUTH_TOKEN: 'FAKE', ANTHROPIC_CUSTOM_HEADERS: 'FAKE', LOCAL_ROUTER_TOKEN: 'FAKE', DEEPSEEK_API_KEY: 'FAKE', MINIMAX_API_KEY: 'FAKE', META_API_KEY: 'FAKE', OPENROUTER_API_KEY: 'FAKE', P_OPENROUTER_API_KEY: 'FAKE', C_OPENROUTER_API_KEY: 'FAKE' };
+  const inherited = { PATH: '/usr/bin', ANTHROPIC_API_KEY: 'FAKE', ANTHROPIC_AUTH_TOKEN: 'FAKE', CLAUDE_CODE_OAUTH_TOKEN: 'FAKE', ANTHROPIC_CUSTOM_HEADERS: 'FAKE', LOCAL_ROUTER_TOKEN: 'FAKE', DEEPSEEK_API_KEY: 'FAKE', MINIMAX_API_KEY: 'FAKE', META_API_KEY: 'FAKE', QWEN_API_KEY: 'FAKE', OPENROUTER_API_KEY: 'FAKE', P_OPENROUTER_API_KEY: 'FAKE', C_OPENROUTER_API_KEY: 'FAKE' };
   const original = structuredClone({ existing, inherited });
   const { environment, settings } = buildLaunchConfig(registry, existing, inherited);
   assert.equal(settings.model, 'claude-sonnet-5-5');

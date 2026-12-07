@@ -107,7 +107,7 @@ test('refuses symlinks and non-regular explicit environment paths', () => {
 test('keys discovered in separate files authenticate the matching provider HTTP requests', async () => {
   const root = fixture();
   const registry = loadRegistry();
-  writeFileSync(join(root, 'envs/CHINA.env'), 'MOONSHOT_API_KEY=FAKE_KIMI\nDEEPSEEK_API_KEY=FAKE_DEEPSEEK');
+  writeFileSync(join(root, 'envs/CHINA_provider.env'), 'MOONSHOT_API_KEY=FAKE_KIMI\nDEEPSEEK_API_KEY=FAKE_DEEPSEEK\nQWEN_API_KEY=FAKE_QWEN\n');
   writeFileSync(join(root, 'envs/USA.env'), 'MINIMAX_API_KEY=FAKE_MINIMAX\nC_OPENROUTER_API_KEY=FAKE_OPENROUTER\nMETA_API_KEY=FAKE_META\nZAI_API_KEY=FAKE_ZAI');
   const { environment } = loadProviderEnvironment(registry, { root, environment: {} });
   const received: string[] = [];

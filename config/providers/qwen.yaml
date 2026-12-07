@@ -1,0 +1,58 @@
+provider:
+  id: qwen
+  name: Alibaba Cloud Token Plan
+  protocol: anthropic
+  base_url: https://token-plan.ap-southeast-1.maas.aliyuncs.com/apps/anthropic
+  api_key_env: QWEN_API_KEY
+  api_key_header: authorization
+
+models:
+  - id: qwen4-max
+    upstream_model: qwen4-max
+    display_name: Qwen4 Max
+    description: Alibaba Cloud Token Plan · 1M Context
+    context: &qwen_context
+      window: 1000000
+      auto_compact_threshold: 800000
+
+    # https://www.alibabacloud.com/help/en/model-studio/anthropic-api-messages
+    reasoning:
+      mode: map
+      source:
+        effort: output_config.effort
+        thinking: thinking
+      mapping:
+        none: { action: disable }
+        low: low
+        medium: high
+        high: high
+        xhigh: xhigh
+        max: xhigh
+      unsupported_level: error
+
+  - id: qwen3.8-max
+    upstream_model: qwen3.8-max
+    display_name: Qwen3.8 Max
+    description: Alibaba Cloud Token Plan · 1M Context
+    context: *qwen_context
+
+    reasoning: &qwen38_reasoning
+      mode: map
+      source:
+        effort: output_config.effort
+        thinking: thinking
+      mapping:
+        none: { action: disable }
+        low: low
+        medium: medium
+        high: xhigh
+        xhigh: xhigh
+        max: xhigh
+      unsupported_level: error
+
+  - id: qwen3.8-flash
+    upstream_model: qwen3.8-flash
+    display_name: Qwen3.8 Flash
+    description: Alibaba Cloud Token Plan · 1M Context
+    context: *qwen_context
+    reasoning: *qwen38_reasoning

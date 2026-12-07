@@ -10,7 +10,8 @@ const PROVIDER_PICKER_ORDER = new Map([
   ['minimax', 3],
   ['zai', 4],
   ['meta', 5],
-  ['openrouter-openai', 6],
+  ['qwen', 6],
+  ['openrouter-openai', 7],
 ]);
 
 export function readSettings(root = ROOT): JsonObject {
