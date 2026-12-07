@@ -1,7 +1,7 @@
 # claude-sub
 
 기존 `claude` 명령의 로그인·플러그인·대화 기록을 공유하면서 `claude-sub`에서
-Sonnet 5.5, DeepSeek, Kimi, MiniMax, Z.ai GLM, Meta Muse Wonder, OpenRouter 모델을 선택하는 **TypeScript 로컬 라우터**입니다.
+Sonnet 5.5, DeepSeek, Kimi, MiniMax, Z.ai GLM, Meta Muse Wonder, Qwen, OpenRouter 모델을 선택하는 **TypeScript 로컬 라우터**입니다.
 Python이나 로컬 인증 토큰은 필요하지 않습니다.
 
 ## 실행 구조와 지원 환경
@@ -53,6 +53,7 @@ PC마다 서브에이전트·압축·Ouroboros 모델을 다르게 쓰려면 설
 `ZAI_API_KEY`, `META_API_KEY`, `OPENROUTER_API_KEY`, 선택 항목인 `ANTHROPIC_API_KEY` 칸이 있습니다.
 MiniMax M4, M3.1 Flash, M3는 `config/providers/minimax.yaml`로 등록되어 있으며 실제 호출에는
 `MINIMAX_API_KEY`가 필요합니다. 기존 키 파일을 쓰는 경우 그 파일에 키를 추가하세요.
+Qwen을 사용하려면 기존 키 파일에 `QWEN_API_KEY`를 추가하세요. [Qwen Token Plan 설정](#qwen-token-plan)을 참고하세요.
 
 GitHub 저장소에는 서비스별 빈 예제 `envs/china.env.example`, `envs/usa.env.example`,
 `envs/anthropic.env.example`, `envs/openrouter.env.example`도 있습니다. 필요한 예제만 골라 키를 입력하세요.
@@ -450,7 +451,7 @@ API 키는 기본적으로 `x-api-key` 헤더로 전송합니다. Bearer 인증 
 `provider.api_key_header: authorization`을 지정하면 등록된 Provider 키로
 `Authorization: Bearer ...`를 만듭니다. Claude 구독 토큰을 대신 보내지 않습니다.
 
-`/model`에는 기본 Sonnet 다음으로 DeepSeek → Kimi → MiniMax → Z.ai → Meta → OpenRouter 순으로 표시됩니다.
+`/model`에는 기본 Sonnet 다음으로 DeepSeek → Kimi → MiniMax → Z.ai → Meta → Qwen → OpenRouter 순으로 표시됩니다.
 Meta Muse Wonder(`muse-wonder-1.0`)는 `META_API_KEY`가 필요합니다.
 Muse Wonder Full은 Muse Code 구독에서만 제공됩니다. Meta는 현재 한국에서 두 모델의
 사용을 지원하지 않는다고 안내합니다. [Meta 모델 가용성](https://dev.meta.ai/docs/muse-wonder#availability)
@@ -519,6 +520,8 @@ API 클라이언트는 `output_config: { effort: none }`을 직접 보낼 수도
 | GLM-5.4 / GLM-5.3 / GLM-5.3 Flash | HTTP 400 | `low` | `high` | `high` | `max` | `max` |
 | MiniMax M3 | thinking 끄기 | effort 제거 | effort 제거 | effort 제거 | effort 제거 | effort 제거 |
 | MiniMax M4 / M3.1 Flash | HTTP 400 | `low` | `medium` | `high` | `xhigh` | `max` |
+| Qwen4 Max | thinking 끄기 | `low` | `high` | `high` | `xhigh` | `xhigh` |
+| Qwen3.8 Max / Flash | thinking 끄기 | `low` | `medium` | `xhigh` | `xhigh` | `xhigh` |
 
 Kimi K3.1 Pro는 thinking이 필수이며 `none`·thinking 끄기는 upstream 호출 전에
 HTTP 400으로 거부합니다. effort를 생략하면 Provider 기본값 `high`가 적용됩니다.
@@ -650,6 +653,25 @@ M3는 `thinking`으로 추론을 켜고 끌 수 있습니다. `none`은 `thinkin
 [MiniMax 공식 Anthropic API 문서](https://platform.minimax.io/docs/api-reference/text-anthropic-api),
 [M3 공식 모델 설명](https://github.com/MiniMax-AI/MiniMax-M3/blob/main/README.md).
 
+### Qwen Token Plan
+
+Alibaba Cloud Model Studio의 싱가포르 **Token Plan → 내 구독**에서 발급한 패키지 API 키를
+`envs/CHINA_provider.env` 같은 로컬 키 파일의 `QWEN_API_KEY`에 입력하세요.
+라우터는 `https://token-plan.ap-southeast-1.maas.aliyuncs.com/apps/anthropic`에 Bearer 인증으로 연결합니다.
+싱가포르 Token Plan 전용 주소와 해당 구독의 키를 함께 사용해야 합니다.
+
+`/model`에서 `qwen4-max`, `qwen3.8-max`, `qwen3.8-flash`를 선택할 수 있습니다.
+세 모델의 YAML 컨텍스트는 1,000,000토큰이며 모델별 자동 압축 기준은 800,000토큰입니다.
+
+```bash
+claude-sub-router restart
+claude-sub --model qwen3.8-max
+```
+
+[키 파일 예제](envs/china.env.example) ·
+[Alibaba Cloud Claude Code 연결 안내](https://www.alibabacloud.com/help/en/model-studio/claude-code) ·
+[Token Plan Personal 지원 모델](https://www.alibabacloud.com/help/en/model-studio/token-plan-personal-overview)
+
 ### OpenRouter
 
 `/model`에서 OpenRouter 모델 10개는 직접 연결 모델 뒤에 표시됩니다.
@@ -779,6 +801,12 @@ SUBAGENT_TEST_MAIN_MODEL=O_gpt-6.1-sol npm run test:subagents
 서브에이전트와 압축의 전환을 검증합니다.
 
 ### 최근 검증 결과
+
+**2026-12-07 · Qwen Token Plan**
+
+- Claude Code **2.1.337**에서 Qwen 3종의 실제 `claude-sub -p`와 대화형 세션이 모두
+  Read 도구 실행, 응답, 정상 종료를 통과했습니다. 대화형 후속 입력과 `/model` 순서도 확인했습니다.
+- 오프라인 테스트 72건, 타입 검사, 빌드가 통과했습니다.
 
 **2026-11-25 · GLM 세 모델 및 세션 중 모델 정책 변경**
 
