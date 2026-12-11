@@ -400,6 +400,32 @@ CLAUDE_SUB_SUBAGENT_CONFIG=/path/to/subagents.yaml claude-sub
 키 누락이나 Provider 오류를 다른 모델로 자동 대체하지 않습니다.
 모델 선택과 해당 모델의 Artifact 도구·압축·플러그인 호환성은 별도 검증 대상입니다.
 
+### Ouroboros MCP의 세션별 인증 격리
+
+Ouroboros 0.65.7은 로그인 셸에서 가져온 환경을 `~/.ouroboros/shell-env.json`에
+한 시간 동안 캐시합니다. `claude-sub`와 `claude`를 번갈아 쓰면 다른 세션의
+API 키나 라우터 주소가 복원될 수 있습니다. 두 명령이 공유하는 플러그인에서
+아래 설정을 한 번 적용하면 MCP는 부모가 전달한 `ANTHROPIC_*`만 유지하고
+이 변수들을 셸에서 가져오거나 캐시에 저장·복원하지 않습니다. PATH 병합과
+다른 변수의 필터는 그대로 유지됩니다. 셸 파일에만 키를 설정했다면 시작 전에
+해당 세션에 필요한 값을 직접 전달하세요.
+
+```bash
+# 실제 설치된 플러그인의 버전과 경로를 확인한 뒤 실행
+plugin="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/ouroboros/ouroboros/0.65.7/.mcp.json"
+claude-sub-router ouroboros enable "$plugin"
+claude-sub-router ouroboros status "$plugin"
+# 원래 실행 인자로 복원할 때
+# claude-sub-router ouroboros disable "$plugin"
+```
+
+설치 시 자동 적용하지 않습니다. 명령은 지정한 파일에서 표준 uvx 실행 인자만
+교체합니다. 적용하거나 복원한 뒤 두 CLI를 새로 시작하세요. 기존 서버의 메모리와
+기존 캐시 파일은 변경하지 않습니다. 같은 캐시를 사용하는 다른 MCP 설치에는
+별도 적용이 필요합니다. 플러그인 업데이트로 파일이 교체되면 상태를 다시 확인하세요.
+이 기능은 Ouroboros 내부의 `_shell_env_key_allowed`에 의존하며 0.65.7에서
+검증했습니다. 호환되지 않는 버전에서 기동이 실패하면 위 복원 명령을 사용하세요.
+
 ### 서드파티 모델의 auto mode 권한 심사
 
 Kimi, Gemini, DeepSeek 같은 메인 모델은 대화를 진행하고 도구 사용을 제안합니다.
