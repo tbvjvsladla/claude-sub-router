@@ -45,6 +45,9 @@ source ./env.bash
 claude-sub
 ```
 
+`claude-sub`와 `claude`에서 Ouroboros MCP를 함께 사용한다면 설치 후
+[세션별 인증 격리](#ouroboros-mcp의-세션별-인증-격리)를 설정하세요. 플러그인 업데이트 후에도 상태를 확인하세요.
+
 PC마다 서브에이전트·압축·Ouroboros 모델을 다르게 쓰려면 설치 폴더의
 [`config/subagents.local.yaml`](#pc별-모델-설정-subagentslocalyaml)을 직접 만드세요.
 로컬 파일은 자동으로 읽으며, 파일이 없으면 세 기능 모두 `inherit`로 실행됩니다.
@@ -402,29 +405,75 @@ CLAUDE_SUB_SUBAGENT_CONFIG=/path/to/subagents.yaml claude-sub
 
 ### Ouroboros MCP의 세션별 인증 격리
 
-Ouroboros 0.65.7은 로그인 셸에서 가져온 환경을 `~/.ouroboros/shell-env.json`에
-한 시간 동안 캐시합니다. `claude-sub`와 `claude`를 번갈아 쓰면 다른 세션의
-API 키나 라우터 주소가 복원될 수 있습니다. 두 명령이 공유하는 플러그인에서
-아래 설정을 한 번 적용하면 MCP는 부모가 전달한 `ANTHROPIC_*`만 유지하고
-이 변수들을 셸에서 가져오거나 캐시에 저장·복원하지 않습니다. PATH 병합과
-다른 변수의 필터는 그대로 유지됩니다. 셸 파일에만 키를 설정했다면 시작 전에
-해당 세션에 필요한 값을 직접 전달하세요.
+**`claude-sub`와 `claude`에서 Ouroboros MCP를 함께 사용한다면 플러그인 설치 후 한 번 설정하세요.**
+라우터 설치나 `subagents.local.yaml`의 모델 선택만으로는 활성화되지 않습니다.
+별도의 Ouroboros 셋업이나 API 키 발급은 필요 없습니다. 아래 명령은 두 CLI가
+공유하는 Claude Code 플러그인의 `.mcp.json`에서 표준 `uvx` 실행 인자만 변경합니다.
+
+Ouroboros 0.65.7은 로그인 셸 환경을 `~/.ouroboros/shell-env.json`에 한 시간 동안
+캐시합니다. 세션을 전환하면 이전 세션의 API 키나 라우터 주소가 복원될 수 있습니다.
+격리를 켜면 MCP는 부모 프로세스가 전달한 `ANTHROPIC_*`를 유지하고 이 변수들을
+셸에서 추가로 가져오거나 캐시에 저장·복원하지 않습니다. PATH 병합과 다른 변수의
+필터는 유지됩니다. 부모 셸에 이미 설정된 키나 URL은 계속 전달됩니다.
+
+#### 1. 등록된 플러그인 경로와 상태 확인
+
+Claude Code를 실행하는 계정의 Bash에서 다음을 실행하세요. 설치 기록의
+`installPath`를 사용하므로 캐시에 이전 버전 폴더가 남아 있어도 버전 번호를
+입력할 필요가 없습니다. **업데이트 후에는 이 단계부터 다시 실행하세요.**
 
 ```bash
-# 실제 설치된 플러그인의 버전과 경로를 확인한 뒤 실행
-plugin="${CLAUDE_CONFIG_DIR:-$HOME/.claude}/plugins/cache/ouroboros/ouroboros/0.65.7/.mcp.json"
-claude-sub-router ouroboros enable "$plugin"
-claude-sub-router ouroboros status "$plugin"
-# 원래 실행 인자로 복원할 때
-# claude-sub-router ouroboros disable "$plugin"
+plugin="$(node <<'NODE'
+const fs = require('node:fs');
+const path = require('node:path');
+const dir = process.env.CLAUDE_CONFIG_DIR || path.join(process.env.HOME, '.claude');
+const registry = path.join(dir, 'plugins', 'installed_plugins.json');
+const data = JSON.parse(fs.readFileSync(registry, 'utf8'));
+const entries = data.plugins?.['ouroboros@ouroboros'];
+if (!Array.isArray(entries) || entries.length !== 1 || !entries[0]?.installPath) {
+  console.error('Ouroboros 설치 경로를 하나로 정할 수 없습니다. 설치 범위와 경로를 확인하세요.');
+  process.exit(1);
+}
+console.log(path.join(entries[0].installPath, '.mcp.json'));
+NODE
+)"
+if [[ -f "$plugin" ]]; then
+  printf '%s\n' "$plugin"
+  claude-sub-router ouroboros status "$plugin"
+fi
 ```
 
-설치 시 자동 적용하지 않습니다. 명령은 지정한 파일에서 표준 uvx 실행 인자만
-교체합니다. 적용하거나 복원한 뒤 두 CLI를 새로 시작하세요. 기존 서버의 메모리와
-기존 캐시 파일은 변경하지 않습니다. 같은 캐시를 사용하는 다른 MCP 설치에는
-별도 적용이 필요합니다. 플러그인 업데이트로 파일이 교체되면 상태를 다시 확인하세요.
-이 기능은 Ouroboros 내부의 `_shell_env_key_allowed`에 의존하며 0.65.7에서
-검증했습니다. 호환되지 않는 버전에서 기동이 실패하면 위 복원 명령을 사용하세요.
+경로가 표시되지 않으면 설치 여부와 `CLAUDE_CONFIG_DIR`를 확인하세요. 사용자·프로젝트
+범위에 중복 설치했다면 `plugins/installed_plugins.json`에서 해당 범위의
+`installPath`를 확인하고 그 아래 `.mcp.json`의 전체 경로를 `plugin`에 직접 지정하세요.
+`Unsupported Ouroboros MCP command`가 나오면 실행 형식이 달라진 것이므로 적용을 중단하세요.
+
+#### 2. 활성화와 재시작
+
+`disabled`이면 같은 터미널에서 다음을 실행하세요. 이미 `enabled`이면 건너뜁니다.
+
+```bash
+claude-sub-router ouroboros enable "$plugin"
+claude-sub-router ouroboros status "$plugin"
+```
+
+`Ouroboros cache isolation: enabled`는 지정한 파일에 설정이 반영됐다는 뜻입니다.
+두 CLI를 종료한 뒤 다시 열고 각각 `/mcp`에서 `plugin:ouroboros:ouroboros`의
+연결 상태를 확인하세요. 기존 서버의 메모리와 캐시 파일은 변경하지 않습니다.
+서로 다른 프로필이나 플러그인 설치를 사용하면 각 설치에 적용하세요.
+
+#### 3. 업데이트와 복원
+
+플러그인 업데이트로 설정 파일이 교체되면 1단계에서 새 경로를 조회하고
+`disabled`일 때 다시 활성화하세요. 업데이트를 자동으로 감지하거나 재적용하지 않습니다.
+격리 기능은 Ouroboros 내부의 `_shell_env_key_allowed`에 의존하며 0.65.7에서
+검증했습니다. 새 버전에서 MCP가 기동하지 않으면 현재 경로를 확인한 뒤 다음 명령으로
+원래 실행 인자를 복원하고 두 CLI를 다시 시작하세요.
+
+```bash
+claude-sub-router ouroboros disable "$plugin"
+claude-sub-router ouroboros status "$plugin"  # disabled
+```
 
 ### 서드파티 모델의 auto mode 권한 심사
 
