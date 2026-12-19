@@ -30,10 +30,10 @@ models:
       unsupported_level: error
 
   - id: deepseek-flash
-    # The stable alias is served by DeepSeek-V4.1-Flash-1017.
+    # DeepSeek updates the serving version behind this stable alias.
     upstream_model: deepseek-flash
-    display_name: DeepSeek V4.1 Flash 1017
-    description: DeepSeek API · V4.1 Flash 1017 · 1M Context
+    display_name: DeepSeek V4.1 Flash 1214
+    description: DeepSeek API · V4.1 Flash 1214 · 1M Context
 
     context:
       window: 1000000
