@@ -16,6 +16,7 @@ envs/*
 **/*.bak
 **/*.log
 config/claude-test.json
+config/providers.local.yaml*
 .claude
 .claude-sub
 .codex

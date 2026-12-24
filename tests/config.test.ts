@@ -194,7 +194,7 @@ test('map configurations require exactly the six common levels and explicit vali
 });
 
 test('thinking off normalizes to none even with a stale positive effort or no output_config', () => {
-  const registry = loadRegistry();
+  const registry = loadRegistry(undefined, '');
   for (const { model } of registry.values()) {
     for (const effort of [...REASONING_LEVELS, null, undefined]) {
       const body = { output_config: { effort, format: { type: 'json_schema' } }, thinking: { type: 'disabled' }, messages: [{ role: 'assistant', content: [{ type: 'thinking', thinking: 'FAKE', signature: 'FAKE' }] }], tools: [{ name: 'Read' }] };
@@ -219,7 +219,7 @@ test('thinking off normalizes to none even with a stale positive effort or no ou
 });
 
 test('model picker groups providers in display order while preserving each provider’s YAML order', () => {
-  const registry = loadRegistry();
+  const registry = loadRegistry(undefined, '');
   const settings = buildSettings({}, registry);
   const expected = [
     'claude-sonnet-5-5', 'deepseek-pro', 'deepseek-flash', 'kimi-k3.1-pro',
@@ -313,7 +313,9 @@ test('authentication headers are split and response secrets are excluded', () =>
   for (const { provider } of loadRegistry().values()) {
     const headers = upstreamHeaders(incoming, provider, { [provider.api_key_env ?? '']: 'FAKE_PROVIDER_KEY' });
     assert.equal(headers.has('x-router-token'), false);
-    if (provider.auth === 'claude_subscription' || provider.auth === 'claude_native') {
+    if (provider.auth === 'none') {
+      assert.deepEqual([...headers.keys()].sort(), ['anthropic-version', 'content-type']);
+    } else if (provider.auth === 'claude_subscription' || provider.auth === 'claude_native') {
       assert.equal(headers.get('authorization'), 'Bearer FAKE_OAUTH');
       assert.equal(headers.has('x-api-key'), false);
       assert.equal(headers.get('x-stainless-runtime'), 'node');

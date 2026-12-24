@@ -1,0 +1,11 @@
+# Copy to providers.local.yaml and replace the examples, or use local-model add.
+# Each profile points to an unauthenticated Anthropic Messages endpoint.
+profiles:
+  - id: local-small
+    base_url: http://localhost:8000
+    upstream_model: example-small
+    display_name: Local Small
+    context_window: 32768
+  - id: local-large
+    base_url: http://localhost:8001
+    upstream_model: example-large

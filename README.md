@@ -249,6 +249,41 @@ Sonnet의 `-p` 호출에 API 키를 전달합니다. `api_key_source`가 `provid
 `claude-sub --check`의 `anthropic_auth`에는 키 설정 여부와 모드 정책만 표시하며
 키 값은 표시하지 않습니다.
 
+### 직접 운영하는 로컬 LLM 등록
+
+`claude-sub-router local-model`을 실행하면 관리 메뉴가 열립니다. 서버의 위치나
+모델 제조사와 관계없이 직접 운영하는 **무인증 Anthropic Messages 호환 서버**를
+등록합니다. 기존 서드파티 Provider와 OpenRouter는 계속 `config/providers/*.yaml`로 관리합니다.
+
+아래 명령은 로컬 서버가 `example-small`을 제공하는 경우의 예시입니다.
+
+```bash
+claude-sub-router local-model discover http://localhost:8000/v1
+claude-sub-router local-model add local-small --url http://localhost:8000 --model example-small
+claude-sub-router local-model edit local-small --name "Local Small" --context 32768
+claude-sub-router local-model list
+claude-sub-router local-model validate
+claude-sub-router local-model test local-small
+claude-sub-router local-model apply
+claude-sub --model local-small
+```
+
+- `discover`는 서버의 `/v1/models` 목록을 조회합니다. 목록을 제공하지 않으면 모델명을 직접 입력합니다.
+  `test`는 해당 서버로 짧은 `/v1/messages` 요청을 보내 실제 텍스트 응답을 확인합니다.
+  OpenAI Chat Completions만 제공하는 서버는 지원하지 않습니다.
+- `add`와 `edit`는 URL 끝의 `/v1`을 정규화합니다. 모델 ID는 `local-`로 시작하며
+  서버가 요구하는 정확한 모델명은 `--model`에 넣습니다. `--context`는 모델 메타데이터이며
+  기존 Claude 세션의 공통 컨텍스트 상한은 유지됩니다.
+- 로컬 프로필은 [예시](config/providers.local.example.yaml)와 같은 구조로
+  `config/providers.local.yaml` 한 파일에 저장됩니다. 메뉴에서 첫 등록 시 생성되며
+  직접 편집해도 됩니다. Git, npm, Release, Docker 빌드에서 개인 설정은 제외됩니다.
+  API 키를 URL에 넣지 마세요. 라우터는 Claude 인증을 로컬 서버로 보내지 않습니다.
+- 삭제하려면 해당 ID를 참조하는 모델 정책을 먼저 바꾸고
+  `claude-sub-router local-model remove local-small`을 실행하세요. 이 명령은 프로필만 삭제합니다.
+- `validate`는 오프라인 검사입니다. 변경 시 진행 중인 요청이 끝나면 `apply`로
+  라우터를 재시작하고 새 세션을 여세요. 주소만 바꿀 때도 적용해야 합니다.
+  서버를 재기동하거나 `bash install.sh`를 다시 실행할 필요는 없습니다.
+
 ### PC별 모델 설정 (`subagents.local.yaml`)
 
 `config/subagents.yaml`은 Git으로 배포하는 **공통 기본값과 설명**입니다. 기능별 모델과

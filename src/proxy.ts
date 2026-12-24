@@ -54,6 +54,7 @@ export function applyReasoning(body: JsonObject, model: Model): JsonObject {
 
 export function upstreamHeaders(incoming: Headers, provider: Provider, environment: NodeJS.ProcessEnv, keyName = selectedKeyName(provider, environment)): Headers {
   const headers = new Headers({ 'content-type': 'application/json', 'anthropic-version': incoming.get('anthropic-version') ?? '2023-06-01' });
+  if (provider.auth === 'none') return headers;
   if (provider.auth === 'claude_subscription' || provider.auth === 'claude_native') {
     if (provider.base_url.replace(/\/+$/, '') !== 'https://api.anthropic.com') throw new RouterError(500, 'Invalid Claude upstream');
     const key = provider.auth === 'claude_native' ? incoming.get('x-api-key') : null;
@@ -226,7 +227,7 @@ export function createRouterServer(registry: Registry, options: ProxyOptions = {
     if (entry.provider.id === 'meta') payload = applyMetaMessagesCompatibility(payload);
     const keyName = selectedKeyName(entry.provider, environment);
     const headers = upstreamHeaders(incoming, entry.provider, environment, keyName);
-    log('REQUEST', { provider: entry.provider.id, model, requested_model: body.model, request_class: requestClass, upstream_model: entry.model.upstream_model, auth: headers.has('x-api-key') ? 'api_key' : 'bearer', mode: entry.model.reasoning?.mode ?? 'observe', effort_in: isObject(body.output_config) ? body.output_config.effort ?? null : null, effort_out: isObject(payload.output_config) ? payload.output_config.effort ?? null : null, stream: body.stream === true, messages: Array.isArray(body.messages) ? body.messages.length : 0, tools: Array.isArray(body.tools) ? body.tools.length : 0 });
+    log('REQUEST', { provider: entry.provider.id, model, requested_model: body.model, request_class: requestClass, upstream_model: entry.model.upstream_model, auth: entry.provider.auth === 'none' ? 'none' : headers.has('x-api-key') ? 'api_key' : 'bearer', mode: entry.model.reasoning?.mode ?? 'observe', effort_in: isObject(body.output_config) ? body.output_config.effort ?? null : null, effort_out: isObject(payload.output_config) ? payload.output_config.effort ?? null : null, stream: body.stream === true, messages: Array.isArray(body.messages) ? body.messages.length : 0, tools: Array.isArray(body.tools) ? body.tools.length : 0 });
     payload.model = entry.model.upstream_model;
     const controller = new AbortController();
     const aborted = () => controller.abort();

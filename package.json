@@ -26,6 +26,7 @@
   "files": [
     "dist",
     "config/providers",
+    "config/providers.local.example.yaml",
     "config/claude-settings.json",
     "config/subagents.yaml",
     "config/dynamic-policy-plugin",

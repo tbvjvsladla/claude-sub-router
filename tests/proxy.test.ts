@@ -362,7 +362,7 @@ test('inline tool additions use each provider format, including compaction and t
 });
 
 test('real loopback HTTP preserves routing, auth, JSON, SSE, gzip and provider errors for every model', async () => {
-  const registry = loadRegistry();
+  const registry = loadRegistry(undefined, 'profiles: [{id: local-test, base_url: http://localhost:8000/v1, upstream_model: demo}]');
   const calls: { headers: Record<string, unknown>; body: Record<string, unknown>; url: string }[] = [];
   let status = 200;
   let compressed = false;
@@ -408,7 +408,11 @@ test('real loopback HTTP preserves routing, auth, JSON, SSE, gzip and provider e
         assert.equal(call.url.endsWith(`${path}?beta=true`), true);
         assert.equal(call.body.model, model.upstream_model);
         assert.equal(call.headers['x-router-token'], undefined);
-        if (provider.auth === 'claude_subscription' || provider.auth === 'claude_native') {
+        if (provider.auth === 'none') {
+          assert.equal(call.headers.authorization, undefined);
+          assert.equal(call.headers['x-api-key'], undefined);
+          assert.equal(call.headers['anthropic-beta'], undefined);
+        } else if (provider.auth === 'claude_subscription' || provider.auth === 'claude_native') {
           assert.equal(call.headers.authorization, 'Bearer FAKE_OAUTH'); assert.equal(call.headers['x-api-key'], undefined);
         } else {
           if (provider.api_key_header === 'authorization') {
@@ -429,11 +433,19 @@ test('real loopback HTTP preserves routing, auth, JSON, SSE, gzip and provider e
       assert.equal(response.status, expected); await response.body?.cancel();
     }
     for (const [modelId, { provider }] of registry) {
+      if (provider.auth === 'none') {
+        assert.equal(calls.length, before);
+        const result = await fetch(`${base}/v1/messages`, { method: 'POST', body: JSON.stringify({ model: modelId }) });
+        assert.equal(result.status, 200);
+        await result.body?.cancel();
+        assert.equal(calls.length, before + 1);
+        continue;
+      }
       if (provider.api_key_env) delete environment[provider.api_key_env];
       const response = await fetch(`${base}/v1/messages`, { method: 'POST', body: JSON.stringify({ model: modelId }) });
       assert.equal(response.status, provider.auth === 'claude_subscription' || provider.auth === 'claude_native' ? 401 : 503); await response.body?.cancel();
     }
-    assert.equal(calls.length, before);
+    assert.equal(calls.length, before + 1);
     assert.equal((await fetch(`${base}/api/hello`, { method: 'HEAD' })).status, 404);
   } finally { await close(proxy); await close(upstream); }
 });

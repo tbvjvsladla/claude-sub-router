@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from 'node:fs';
+import { lstatSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseDocument } from 'yaml';
@@ -36,7 +36,7 @@ export interface Provider {
   name: string;
   protocol: 'anthropic';
   base_url: string;
-  auth?: 'api_key' | 'claude_subscription' | 'claude_native';
+  auth?: 'none' | 'api_key' | 'claude_subscription' | 'claude_native';
   api_key_env?: string;
   api_key_header?: 'x-api-key' | 'authorization';
 }
@@ -114,7 +114,7 @@ export function getDefaultModel(registry: Registry): string | undefined {
   return defaults[0];
 }
 
-export function loadRegistry(directory = join(ROOT, 'config/providers')): Registry {
+export function loadRegistry(directory = join(ROOT, 'config/providers'), local = directory === join(ROOT, 'config/providers') ? readLocalFile() : ''): Registry {
   const paths = readdirSync(directory).filter(name => name.endsWith('.yaml')).sort();
   if (!paths.length) throw new ConfigError('No provider YAML files found');
   const registry: Registry = new Map();
@@ -177,8 +177,68 @@ export function loadRegistry(directory = join(ROOT, 'config/providers')): Regist
       registry.set(modelId, { provider: provider as unknown as Provider, model: model as unknown as Model });
     }
   }
+  for (const profile of parseProfiles(local)) {
+    const { id, base_url, upstream_model, display_name, context_window } = profile;
+    if (providers.has(id) || registry.has(id)) throw new ConfigError(`Duplicate local ID: ${id}`);
+    registry.set(id, {
+      provider: { id, name: 'Local', protocol: 'anthropic', base_url: localBaseUrl(base_url), auth: 'none' },
+      model: { id, upstream_model, display_name: display_name ?? upstream_model, context: context_window ? { window: context_window } : undefined },
+    });
+  }
   getDefaultModel(registry);
   return new Map([...registry].toSorted(([left], [right]) =>
     Number(left.startsWith('O_')) - Number(right.startsWith('O_')),
   ));
+}
+
+export const LOCAL_FILE = join(ROOT, 'config/providers.local.yaml');
+
+export interface LocalProfile {
+  id: string;
+  base_url: string;
+  upstream_model: string;
+  display_name?: string;
+  context_window?: number;
+}
+
+export function readLocalFile(path = LOCAL_FILE): string {
+  try {
+    if (!lstatSync(path).isFile()) throw new ConfigError('Expected regular file');
+    return readFileSync(path, 'utf8');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return '';
+    throw new ConfigError(`Cannot read regular file: ${path}`);
+  }
+}
+
+export function localBaseUrl(value: string): string {
+  const url = URL.parse(value);
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || /[?#]/.test(value)) {
+    throw new ConfigError('Expected HTTP(S) server URL without credentials, query or fragment');
+  }
+  return url.href.replace(/\/+$/, '').replace(/\/v1$/, '');
+}
+
+export function parseProfiles(source: string): LocalProfile[] {
+  if (!source.trim()) return [];
+  let data: unknown;
+  try {
+    const document = parseDocument(source);
+    if (document.errors.length || document.warnings.length) throw new Error();
+    data = document.toJS({ maxAliasCount: 0 });
+  } catch {
+    throw new ConfigError('Invalid providers.local.yaml');
+  }
+  fields(data, { profiles: 'array' }, {}, LOCAL_FILE);
+  const profiles = data.profiles as unknown[];
+  for (const [index, profile] of profiles.entries()) {
+    const location = `profiles[${index}]`;
+    fields(profile, { id: 'string', base_url: 'string', upstream_model: 'string' },
+      { display_name: 'string', context_window: 'integer' }, location);
+    if (!/^local-[a-zA-Z0-9][a-zA-Z0-9_.-]*$/.test(String(profile.id))) {
+      throw new ConfigError(`${location}: use an ID like local-example`);
+    }
+    localBaseUrl(String(profile.base_url));
+  }
+  return profiles as LocalProfile[];
 }
