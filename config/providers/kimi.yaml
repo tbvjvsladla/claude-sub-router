@@ -20,13 +20,13 @@ models:
       window: 1048576           # 1M (Allegretto/Pro 이상)
       auto_compact_threshold: 800000
 
-    reasoning:
+    reasoning: &kimi_reasoning
       mode: map
       source:
         effort: output_config.effort
         thinking: thinking
       mapping:
-        # K3.1 Pro requires thinking; reject disabled requests before upstream.
+        # K3.1 Pro and K3.2 Flash require thinking; reject disabled requests before upstream.
         none: { action: error }
         low: low
         medium: high
@@ -34,3 +34,14 @@ models:
         xhigh: max
         max: max
       unsupported_level: error
+
+  - id: kimi-k3.2-flash
+    upstream_model: k3.2-flash
+    display_name: Kimi K3.2 Flash
+    description: Kimi Coding · 1M Context
+
+    context:
+      window: 1048576
+      auto_compact_threshold: 800000
+
+    reasoning: *kimi_reasoning

@@ -470,6 +470,7 @@ test('six reasoning levels and the thinking toggle use each provider policy over
     'deepseek-pro': [null, 'low', 'high', 'high', 'high', 'max'],
     'deepseek-flash': [null, 'low', 'high', 'high', 'high', 'max'],
     'kimi-k3.1-pro': [null, 'low', 'high', 'high', 'max', 'max'],
+    'kimi-k3.2-flash': [null, 'low', 'high', 'high', 'max', 'max'],
     'minimax-m3': [null, null, null, null, null, null],
     'minimax-m3.1-flash': [null, 'low', 'medium', 'high', 'xhigh', 'max'],
     'glm-5.4': [null, 'low', 'high', 'high', 'max', 'max'],
@@ -486,7 +487,7 @@ test('six reasoning levels and the thinking toggle use each provider policy over
             const before = calls.length;
             const response = await fetch(`${base}${path}`, { method: 'POST', headers: { authorization: 'Bearer FAKE_OAUTH' }, body: JSON.stringify(body) });
             const none = toggleOff || effort === 'none';
-            const unsupported = none && ['claude-sonnet-5-5', 'O_gpt-6.1-sol', 'minimax-m3.1-flash', 'kimi-k3.1-pro', 'glm-5.4', 'glm-5.3-flash', 'muse-wonder-1.0'].includes(modelId);
+            const unsupported = none && ['claude-sonnet-5-5', 'O_gpt-6.1-sol', 'minimax-m3.1-flash', 'kimi-k3.1-pro', 'kimi-k3.2-flash', 'glm-5.4', 'glm-5.3-flash', 'muse-wonder-1.0'].includes(modelId);
             assert.equal(response.status, unsupported ? 400 : 200, `${modelId} ${effort} ${path} toggleOff=${toggleOff}`);
             const result = await response.text();
             if (unsupported) {

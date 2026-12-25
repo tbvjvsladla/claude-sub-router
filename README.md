@@ -626,14 +626,14 @@ API 클라이언트는 `output_config: { effort: none }`을 직접 보낼 수도
 | GPT-6.1 Sol | HTTP 400 | `low` | `medium` | `high` | `xhigh` | `max` |
 | Sonnet 5.5 | HTTP 400 | `low` | `medium` | `high` | `xhigh` | `max` |
 | DeepSeek Pro / Flash | thinking 끄기 | `low` | `high` | `high` | `high` | `max` |
-| Kimi K3.1 Pro | HTTP 400 | `low` | `high` | `high` | `max` | `max` |
+| Kimi K3.1 Pro / K3.2 Flash | HTTP 400 | `low` | `high` | `high` | `max` | `max` |
 | GLM-5.4 / GLM-5.3 Flash | HTTP 400 | `low` | `high` | `high` | `max` | `max` |
 | MiniMax M3 | thinking 끄기 | effort 제거 | effort 제거 | effort 제거 | effort 제거 | effort 제거 |
 | MiniMax M4 / M3.1 Flash | HTTP 400 | `low` | `medium` | `high` | `xhigh` | `max` |
 | Qwen4 Max | thinking 끄기 | `low` | `high` | `high` | `xhigh` | `xhigh` |
 | Qwen3.8 Max / Flash | thinking 끄기 | `low` | `medium` | `xhigh` | `xhigh` | `xhigh` |
 
-Kimi K3.1 Pro는 thinking이 필수이며 `none`·thinking 끄기는 upstream 호출 전에
+Kimi K3.1 Pro와 K3.2 Flash는 thinking이 필수이며 `none`·thinking 끄기는 upstream 호출 전에
 HTTP 400으로 거부합니다. effort를 생략하면 Provider 기본값 `high`가 적용됩니다.
 Sonnet 5.5의 `between_tools`는 도구 사이 thinking을 남기므로 완전한 `none`으로
 취급하지 않으며, 클라이언트가 명시하면 그대로 보존합니다.
@@ -690,6 +690,9 @@ Moonshot/Kimi Open Platform 키는 Kimi Code와 호환되지 않습니다. 기�
 `https://api.kimi.com/coding/`이며 해외 계정용 공식 주소는
 `https://api.kimi.ai/coding/`입니다. 계정에 맞게 `config/providers/kimi.yaml`에서 변경하세요.
 
+`kimi-k3.2-flash`는 공식 API 모델 **`k3.2-flash`**를 호출합니다. Plus 또는 기존 Andante 이상에서
+최대 1M 컨텍스트를 지원합니다. 라우터는 800,000 토큰에서 자동 압축하도록 설정합니다.
+
 `kimi-k3.1-pro`는 공식 API 모델 **`k3.1-pro`**를 호출합니다. 기존 `kimi-k3` 선택지는
 교체되었으므로 실행 인수와 기능별 YAML에서 사용하던 ID도 새 ID로 바꾸세요.
 기존 K3 대화를 이어서 전환하지 말고 새 세션으로 시작하는 것을 공식 문서에서 권장합니다.
@@ -734,6 +737,7 @@ Kimi는 `tool_definition`뿐 아니라 메시지 안의 `tool_addition` 이름 �
 npm run build
 claude-sub-router restart
 claude-sub --model kimi-k3.1-pro -p 'Reply with exactly OK.' --effort low
+claude-sub --model kimi-k3.2-flash -p 'Reply with exactly OK.' --effort high
 claude-sub --model deepseek-flash -p 'Reply with exactly OK.' --effort low
 ```
 
